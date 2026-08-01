@@ -4,11 +4,14 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { RequestContextInterceptor } from './common/request-context.interceptor';
+import { configureApiSecurity } from './common/security';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const port = Number(process.env.API_PORT ?? 3000);
   const webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:5173';
+
+  configureApiSecurity(app);
 
   app.setGlobalPrefix('api/v1');
   app.enableCors({ origin: webOrigin, credentials: true });

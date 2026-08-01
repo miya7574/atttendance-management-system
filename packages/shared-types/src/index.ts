@@ -21,3 +21,10 @@ export interface AttendanceSummary {
   breakMinutes: number;
   workingMinutes: number | null;
 }
+
+export type PendingRequestType = 'ATTENDANCE_CORRECTION' | 'OVERTIME' | 'LEAVE';
+
+export interface PendingRequestsPage<TRequest> {
+  items: Array<{ type: PendingRequestType; request: TRequest }>;
+  nextCursor: string | null;
+}

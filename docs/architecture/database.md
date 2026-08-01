@@ -21,6 +21,7 @@
 - Foreign keys prevent orphaned ownership rows. Soft deletion uses `deletedAt` rather than removing referenced business data.
 - An open break is represented by `endedAt = null`; the service allows at most one open break per attendance and changes it in the same transaction as the attendance state.
 - A service-level validation prevents approvals across unrelated request types while retaining referential constraints for each request.
+- Business mutations and their `AuditLog` append are performed in the same transaction. Audit metadata contains only action-safe fields such as status changes and changed field names; request reasons, file contents, and credentials are excluded.
 
 ## Query strategy
 

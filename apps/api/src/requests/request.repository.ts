@@ -1,18 +1,31 @@
 import { Injectable } from '@nestjs/common';
 import { ApprovalTargetType, type LeaveType, type Prisma, RequestStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import type { PendingCursor } from './pending-pagination';
 
 type DatabaseClient = PrismaService | Prisma.TransactionClient;
+type PendingCursorFilter = {
+  OR: Array<
+    | { createdAt: { gt: Date } }
+    | { createdAt: Date; id: { gt: string } }
+    | { createdAt: Date; id: string }
+  >;
+};
 
 @Injectable()
 export class RequestRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  findAttendanceForEmployee(employeeId: string, attendanceId: string) {
-    return this.prisma.attendance.findFirst({ where: { id: attendanceId, employeeId } });
+  findAttendanceForEmployee(
+    employeeId: string,
+    attendanceId: string,
+    client: DatabaseClient = this.prisma,
+  ) {
+    return client.attendance.findFirst({ where: { id: attendanceId, employeeId } });
   }
 
   createCorrection(
+    client: DatabaseClient,
     employeeId: string,
     dto: {
       attendanceId: string;
@@ -21,19 +34,21 @@ export class RequestRepository {
       reason: string;
     },
   ) {
-    return this.prisma.attendanceCorrectionRequest.create({
+    return client.attendanceCorrectionRequest.create({
       data: { employeeId, ...dto },
     });
   }
 
   createOvertime(
+    client: DatabaseClient,
     employeeId: string,
     dto: { workDate: Date; requestedMinutes: number; reason: string },
   ) {
-    return this.prisma.overtimeRequest.create({ data: { employeeId, ...dto } });
+    return client.overtimeRequest.create({ data: { employeeId, ...dto } });
   }
 
   createLeave(
+    client: DatabaseClient,
     employeeId: string,
     dto: {
       leaveType: LeaveType;
@@ -43,7 +58,7 @@ export class RequestRepository {
       reason?: string;
     },
   ) {
-    return this.prisma.leaveRequest.create({ data: { employeeId, ...dto } });
+    return client.leaveRequest.create({ data: { employeeId, ...dto } });
   }
 
   listMine(employeeId: string) {
@@ -66,33 +81,64 @@ export class RequestRepository {
     ]);
   }
 
-  listPending() {
+  listPending(cursor: PendingCursor | undefined, limit: number) {
+    const correctionWhere: Prisma.AttendanceCorrectionRequestWhereInput = {
+      status: RequestStatus.PENDING,
+      ...(this.afterCursor(cursor, ApprovalTargetType.ATTENDANCE_CORRECTION) ?? {}),
+    };
+    const overtimeWhere: Prisma.OvertimeRequestWhereInput = {
+      status: RequestStatus.PENDING,
+      ...(this.afterCursor(cursor, ApprovalTargetType.OVERTIME) ?? {}),
+    };
+    const leaveWhere: Prisma.LeaveRequestWhereInput = {
+      status: RequestStatus.PENDING,
+      ...(this.afterCursor(cursor, ApprovalTargetType.LEAVE) ?? {}),
+    };
     return this.prisma.$transaction([
       this.prisma.attendanceCorrectionRequest.findMany({
-        where: { status: RequestStatus.PENDING },
+        where: correctionWhere,
         include: {
           employee: { select: { employeeNumber: true, familyName: true, givenName: true } },
         },
-        orderBy: { createdAt: 'asc' },
-        take: 100,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: limit + 1,
       }),
       this.prisma.overtimeRequest.findMany({
-        where: { status: RequestStatus.PENDING },
+        where: overtimeWhere,
         include: {
           employee: { select: { employeeNumber: true, familyName: true, givenName: true } },
         },
-        orderBy: { createdAt: 'asc' },
-        take: 100,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: limit + 1,
       }),
       this.prisma.leaveRequest.findMany({
-        where: { status: RequestStatus.PENDING },
+        where: leaveWhere,
         include: {
           employee: { select: { employeeNumber: true, familyName: true, givenName: true } },
         },
-        orderBy: { createdAt: 'asc' },
-        take: 100,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: limit + 1,
       }),
     ]);
+  }
+
+  private afterCursor(
+    cursor: PendingCursor | undefined,
+    type: ApprovalTargetType,
+  ): PendingCursorFilter | undefined {
+    if (!cursor) {
+      return undefined;
+    }
+
+    const sameTimestamp = new Date(cursor.createdAt);
+    const exactTieBreak = type > cursor.type ? [{ createdAt: sameTimestamp, id: cursor.id }] : [];
+    return {
+      OR: [
+        { createdAt: { gt: sameTimestamp } },
+        { createdAt: sameTimestamp, id: { gt: cursor.id } },
+        ...exactTieBreak,
+      ],
+    };
   }
 
   async decide(

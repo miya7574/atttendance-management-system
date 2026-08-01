@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+
+type DatabaseClient = PrismaService | Prisma.TransactionClient;
 
 @Injectable()
 export class OrganizationRepository {
@@ -33,8 +36,8 @@ export class OrganizationRepository {
     });
   }
 
-  findEmployee(id: string) {
-    return this.prisma.employee.findFirst({
+  findEmployee(id: string, client: DatabaseClient = this.prisma) {
+    return client.employee.findFirst({
       where: { id, deletedAt: null },
       include: {
         departmentMemberships: {
@@ -46,19 +49,23 @@ export class OrganizationRepository {
     });
   }
 
-  createEmployee(data: { employeeNumber: string; familyName: string; givenName: string }) {
-    return this.prisma.employee.create({ data });
+  createEmployee(
+    data: { employeeNumber: string; familyName: string; givenName: string },
+    client: DatabaseClient = this.prisma,
+  ) {
+    return client.employee.create({ data });
   }
 
   updateEmployee(
     id: string,
     data: Partial<{ employeeNumber: string; familyName: string; givenName: string }>,
+    client: DatabaseClient = this.prisma,
   ) {
-    return this.prisma.employee.update({ where: { id }, data });
+    return client.employee.update({ where: { id }, data });
   }
 
-  softDeleteEmployee(id: string) {
-    return this.prisma.employee.update({
+  softDeleteEmployee(id: string, client: DatabaseClient = this.prisma) {
+    return client.employee.update({
       where: { id },
       data: { deletedAt: new Date(), isActive: false },
     });
@@ -71,33 +78,38 @@ export class OrganizationRepository {
     });
   }
 
-  findDepartment(id: string) {
-    return this.prisma.department.findUnique({ where: { id } });
+  findDepartment(id: string, client: DatabaseClient = this.prisma) {
+    return client.department.findUnique({ where: { id } });
   }
 
-  createDepartment(data: { code: string; name: string; parentId?: string }) {
-    return this.prisma.department.create({ data });
+  createDepartment(
+    data: { code: string; name: string; parentId?: string | null },
+    client: DatabaseClient = this.prisma,
+  ) {
+    return client.department.create({ data });
   }
 
   updateDepartment(
     id: string,
     data: Partial<{ code: string; name: string; parentId: string | null }>,
+    client: DatabaseClient = this.prisma,
   ) {
-    return this.prisma.department.update({ where: { id }, data });
+    return client.department.update({ where: { id }, data });
   }
 
-  countDepartmentUsage(id: string) {
-    return this.prisma.employeeDepartment.count({ where: { departmentId: id, validTo: null } });
+  countDepartmentUsage(id: string, client: DatabaseClient = this.prisma) {
+    return client.employeeDepartment.count({ where: { departmentId: id, validTo: null } });
   }
 
-  deleteDepartment(id: string) {
-    return this.prisma.department.delete({ where: { id } });
+  deleteDepartment(id: string, client: DatabaseClient = this.prisma) {
+    return client.department.delete({ where: { id } });
   }
 
   assignDepartment(
     employeeId: string,
     data: { departmentId: string; validFrom: Date; validTo?: Date },
+    client: DatabaseClient = this.prisma,
   ) {
-    return this.prisma.employeeDepartment.create({ data: { employeeId, ...data } });
+    return client.employeeDepartment.create({ data: { employeeId, ...data } });
   }
 }

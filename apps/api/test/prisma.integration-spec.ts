@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, PrismaClient, UserRole } from '@prisma/client';
+import { AuditService } from '../src/audit/audit.service';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { RequestRepository } from '../src/requests/request.repository';
+import { RequestService } from '../src/requests/request.service';
 
 describe('Prisma PostgreSQL integration', () => {
   const prisma = new PrismaClient();
@@ -135,6 +139,95 @@ describe('Prisma PostgreSQL integration', () => {
 
     await prisma.approval.deleteMany({ where: { targetId: overtime.id } });
     await prisma.overtimeRequest.delete({ where: { id: overtime.id } });
+  });
+
+  it('rolls back a business mutation together with its audit record', async () => {
+    const rollbackCode = `AUDIT-ROLLBACK-${suffix}`;
+    let departmentId: string | undefined;
+    await expect(
+      prisma.$transaction(async (transaction) => {
+        const department = await transaction.department.create({
+          data: { code: rollbackCode, name: 'Audit rollback test' },
+        });
+        departmentId = department.id;
+        await transaction.auditLog.create({
+          data: {
+            actorId: profileId,
+            action: 'CREATE',
+            targetType: 'DEPARTMENT',
+            targetId: department.id,
+            metadata: { changedFields: ['code', 'name'] },
+          },
+        });
+        throw new Error('Intentional audit rollback');
+      }),
+    ).rejects.toThrow('Intentional audit rollback');
+
+    await expect(prisma.department.count({ where: { code: rollbackCode } })).resolves.toBe(0);
+    await expect(
+      prisma.auditLog.count({ where: { targetId: departmentId ?? 'missing' } }),
+    ).resolves.toBe(0);
+  });
+
+  it('walks all pending request types without gaps across cursor pages', async () => {
+    const workDate = new Date('2030-03-01T00:00:00.000Z');
+    await prisma.attendance.createMany({
+      data: Array.from({ length: 101 }, (_, index) => ({
+        employeeId,
+        workDate: new Date(workDate.getTime() + index * 86_400_000),
+        checkedInAt: new Date(workDate.getTime() + index * 86_400_000),
+      })),
+    });
+    const attendances = await prisma.attendance.findMany({
+      where: { employeeId, workDate: { gte: workDate } },
+      orderBy: { workDate: 'asc' },
+      select: { id: true },
+    });
+    await prisma.attendanceCorrectionRequest.createMany({
+      data: Array.from({ length: 101 }, (_, index) => ({
+        employeeId,
+        attendanceId: attendances[index]!.id,
+        reason: `Correction ${index}`,
+      })),
+    });
+    await prisma.overtimeRequest.createMany({
+      data: Array.from({ length: 101 }, (_, index) => ({
+        employeeId,
+        workDate: new Date(workDate.getTime() + index * 86_400_000),
+        requestedMinutes: 60,
+        reason: `Overtime ${index}`,
+      })),
+    });
+    await prisma.leaveRequest.createMany({
+      data: Array.from({ length: 101 }, (_, index) => ({
+        employeeId,
+        leaveType: 'PAID' as const,
+        startsOn: new Date(workDate.getTime() + index * 86_400_000),
+        endsOn: new Date(workDate.getTime() + index * 86_400_000),
+        days: 1,
+        reason: `Leave ${index}`,
+      })),
+    });
+
+    const service = new RequestService(
+      prisma as unknown as PrismaService,
+      new RequestRepository(prisma as unknown as PrismaService),
+      new AuditService(),
+    );
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await service.listPending(cursor, 50);
+      ids.push(...page.items.map((item) => item.request.id));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+
+    expect(ids).toHaveLength(303);
+    expect(new Set(ids).size).toBe(303);
+    await prisma.attendanceCorrectionRequest.deleteMany({ where: { employeeId } });
+    await prisma.overtimeRequest.deleteMany({ where: { employeeId } });
+    await prisma.leaveRequest.deleteMany({ where: { employeeId } });
+    await prisma.attendance.deleteMany({ where: { employeeId, workDate: { gte: workDate } } });
   });
 
   it('keeps employee membership history relational and searchable', async () => {

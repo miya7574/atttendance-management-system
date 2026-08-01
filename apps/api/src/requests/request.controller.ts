@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseEnumPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseEnumPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApprovalTargetType, RequestStatus, UserRole } from '@prisma/client';
 import type { AuthUser } from '../auth/auth-user';
@@ -9,6 +9,8 @@ import { CreateCorrectionRequestDto } from './dto/create-correction-request.dto'
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
 import { CreateOvertimeRequestDto } from './dto/create-overtime-request.dto';
 import { RequestService } from './request.service';
+import { WriteThrottle } from '../common/throttle.decorator';
+import { PendingRequestsQueryDto } from './dto/pending-requests-query.dto';
 
 @ApiTags('requests')
 @ApiBearerAuth()
@@ -17,18 +19,21 @@ export class RequestController {
   constructor(private readonly requestService: RequestService) {}
 
   @Post('attendance-corrections')
+  @WriteThrottle
   createCorrection(@CurrentUser() user: AuthUser, @Body() dto: CreateCorrectionRequestDto) {
-    return this.requestService.createCorrection(user.employeeId, dto);
+    return this.requestService.createCorrection(user.employeeId, user.userProfileId, dto);
   }
 
   @Post('overtime')
+  @WriteThrottle
   createOvertime(@CurrentUser() user: AuthUser, @Body() dto: CreateOvertimeRequestDto) {
-    return this.requestService.createOvertime(user.employeeId, dto);
+    return this.requestService.createOvertime(user.employeeId, user.userProfileId, dto);
   }
 
   @Post('leave')
+  @WriteThrottle
   createLeave(@CurrentUser() user: AuthUser, @Body() dto: CreateLeaveRequestDto) {
-    return this.requestService.createLeave(user.employeeId, dto);
+    return this.requestService.createLeave(user.employeeId, user.userProfileId, dto);
   }
 
   @Get('me')
@@ -39,11 +44,12 @@ export class RequestController {
 
   @Get('pending')
   @Roles(UserRole.MANAGER, UserRole.SYSTEM_ADMIN)
-  listPending() {
-    return this.requestService.listPending();
+  listPending(@Query() query: PendingRequestsQueryDto) {
+    return this.requestService.listPending(query.cursor, query.limit);
   }
 
   @Post(':targetType/:targetId/decision')
+  @WriteThrottle
   @Roles(UserRole.MANAGER, UserRole.SYSTEM_ADMIN)
   decide(
     @CurrentUser() user: AuthUser,
@@ -53,6 +59,7 @@ export class RequestController {
   ) {
     return this.requestService.decide(
       user.employeeId,
+      user.userProfileId,
       targetType,
       targetId,
       dto.decision === 'APPROVED' ? RequestStatus.APPROVED : RequestStatus.REJECTED,

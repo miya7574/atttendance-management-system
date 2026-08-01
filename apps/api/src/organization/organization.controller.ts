@@ -1,6 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
+import type { AuthUser } from '../auth/auth-user';
+import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { AssignDepartmentDto } from './dto/assign-department.dto';
 import { CreateDepartmentDto } from './dto/create-department.dto';
@@ -9,6 +11,7 @@ import { EmployeeQueryDto } from './dto/employee-query.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { OrganizationService } from './organization.service';
+import { WriteThrottle } from '../common/throttle.decorator';
 
 @ApiTags('organization')
 @ApiBearerAuth()
@@ -30,26 +33,38 @@ export class OrganizationController {
 
   @Post('employees')
   @Roles(UserRole.SYSTEM_ADMIN)
-  createEmployee(@Body() dto: CreateEmployeeDto) {
-    return this.service.createEmployee(dto);
+  @WriteThrottle
+  createEmployee(@CurrentUser() user: AuthUser, @Body() dto: CreateEmployeeDto) {
+    return this.service.createEmployee(dto, user.userProfileId);
   }
 
   @Patch('employees/:id')
   @Roles(UserRole.SYSTEM_ADMIN)
-  updateEmployee(@Param('id') id: string, @Body() dto: UpdateEmployeeDto) {
-    return this.service.updateEmployee(id, dto);
+  @WriteThrottle
+  updateEmployee(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateEmployeeDto,
+  ) {
+    return this.service.updateEmployee(id, dto, user.userProfileId);
   }
 
   @Delete('employees/:id')
   @Roles(UserRole.SYSTEM_ADMIN)
-  deleteEmployee(@Param('id') id: string) {
-    return this.service.deleteEmployee(id);
+  @WriteThrottle
+  deleteEmployee(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.deleteEmployee(id, user.userProfileId);
   }
 
   @Post('employees/:id/departments')
   @Roles(UserRole.SYSTEM_ADMIN)
-  assignDepartment(@Param('id') id: string, @Body() dto: AssignDepartmentDto) {
-    return this.service.assignDepartment(id, dto);
+  @WriteThrottle
+  assignDepartment(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: AssignDepartmentDto,
+  ) {
+    return this.service.assignDepartment(id, dto, user.userProfileId);
   }
 
   @Get('departments')
@@ -60,19 +75,26 @@ export class OrganizationController {
 
   @Post('departments')
   @Roles(UserRole.SYSTEM_ADMIN)
-  createDepartment(@Body() dto: CreateDepartmentDto) {
-    return this.service.createDepartment(dto);
+  @WriteThrottle
+  createDepartment(@CurrentUser() user: AuthUser, @Body() dto: CreateDepartmentDto) {
+    return this.service.createDepartment(dto, user.userProfileId);
   }
 
   @Patch('departments/:id')
   @Roles(UserRole.SYSTEM_ADMIN)
-  updateDepartment(@Param('id') id: string, @Body() dto: UpdateDepartmentDto) {
-    return this.service.updateDepartment(id, dto);
+  @WriteThrottle
+  updateDepartment(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateDepartmentDto,
+  ) {
+    return this.service.updateDepartment(id, dto, user.userProfileId);
   }
 
   @Delete('departments/:id')
   @Roles(UserRole.SYSTEM_ADMIN)
-  deleteDepartment(@Param('id') id: string) {
-    return this.service.deleteDepartment(id);
+  @WriteThrottle
+  deleteDepartment(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.deleteDepartment(id, user.userProfileId);
   }
 }
