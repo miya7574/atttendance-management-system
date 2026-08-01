@@ -1,0 +1,248 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  EMPLOYEE
+  MANAGER
+  SYSTEM_ADMIN
+}
+
+enum AttendanceStatus {
+  WORKING
+  ON_BREAK
+  FINISHED
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum LeaveType {
+  PAID
+  UNPAID
+  SPECIAL
+}
+
+enum ApprovalTargetType {
+  ATTENDANCE_CORRECTION
+  OVERTIME
+  LEAVE
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  CHECK_IN
+  CHECK_OUT
+  START_BREAK
+  END_BREAK
+  APPROVE
+  REJECT
+}
+
+model UserProfile {
+  id             String    @id @default(cuid())
+  supabaseUserId String    @unique @map("supabase_user_id")
+  email          String    @unique
+  role           UserRole  @default(EMPLOYEE)
+  employee       Employee?
+  auditLogs      AuditLog[] @relation("AuditActor")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@map("user_profiles")
+}
+
+model Employee {
+  id                  String               @id @default(cuid())
+  employeeNumber      String               @unique @map("employee_number")
+  familyName          String               @map("family_name")
+  givenName           String               @map("given_name")
+  isActive            Boolean              @default(true) @map("is_active")
+  deletedAt           DateTime?            @map("deleted_at")
+  userProfileId       String?              @unique @map("user_profile_id")
+  userProfile         UserProfile?         @relation(fields: [userProfileId], references: [id])
+  departmentMemberships EmployeeDepartment[]
+  attendances         Attendance[]
+  correctionRequests  AttendanceCorrectionRequest[]
+  overtimeRequests    OvertimeRequest[]
+  leaveRequests       LeaveRequest[]
+  approvals           Approval[]           @relation("Approver")
+  attachments         Attachment[]
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+
+  @@index([familyName, givenName])
+  @@index([isActive, deletedAt])
+  @@map("employees")
+}
+
+model Department {
+  id          String               @id @default(cuid())
+  code        String               @unique
+  name        String
+  parentId    String?              @map("parent_id")
+  parent      Department?          @relation("DepartmentHierarchy", fields: [parentId], references: [id])
+  children    Department[]         @relation("DepartmentHierarchy")
+  memberships EmployeeDepartment[]
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+
+  @@index([parentId])
+  @@map("departments")
+}
+
+model EmployeeDepartment {
+  id           String     @id @default(cuid())
+  employeeId   String     @map("employee_id")
+  departmentId String     @map("department_id")
+  validFrom    DateTime   @db.Date @map("valid_from")
+  validTo      DateTime?  @db.Date @map("valid_to")
+  employee     Employee   @relation(fields: [employeeId], references: [id])
+  department   Department @relation(fields: [departmentId], references: [id])
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  @@unique([employeeId, departmentId, validFrom])
+  @@index([departmentId, validFrom])
+  @@index([employeeId, validFrom])
+  @@map("employee_departments")
+}
+
+model Attendance {
+  id                 String                         @id @default(cuid())
+  employeeId         String                         @map("employee_id")
+  workDate           DateTime                       @db.Date @map("work_date")
+  status             AttendanceStatus               @default(WORKING)
+  checkedInAt        DateTime                       @map("checked_in_at")
+  checkedOutAt       DateTime?                      @map("checked_out_at")
+  employee           Employee                       @relation(fields: [employeeId], references: [id])
+  breaks             Break[]
+  correctionRequests AttendanceCorrectionRequest[]
+  createdAt          DateTime                       @default(now()) @map("created_at")
+  updatedAt          DateTime                       @updatedAt @map("updated_at")
+
+  @@unique([employeeId, workDate])
+  @@index([workDate, status])
+  @@index([employeeId, checkedInAt])
+  @@map("attendances")
+}
+
+model Break {
+  id           String     @id @default(cuid())
+  attendanceId String     @map("attendance_id")
+  startedAt    DateTime   @map("started_at")
+  endedAt      DateTime?  @map("ended_at")
+  attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  @@index([attendanceId, endedAt])
+  @@map("breaks")
+}
+
+model AttendanceCorrectionRequest {
+  id              String        @id @default(cuid())
+  employeeId      String        @map("employee_id")
+  attendanceId    String        @map("attendance_id")
+  requestedCheckIn DateTime?    @map("requested_check_in")
+  requestedCheckOut DateTime?   @map("requested_check_out")
+  reason          String
+  status          RequestStatus @default(PENDING)
+  employee        Employee      @relation(fields: [employeeId], references: [id])
+  attendance      Attendance    @relation(fields: [attendanceId], references: [id])
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  @@index([employeeId, status, createdAt])
+  @@index([attendanceId, status])
+  @@map("attendance_correction_requests")
+}
+
+model OvertimeRequest {
+  id               String        @id @default(cuid())
+  employeeId       String        @map("employee_id")
+  workDate         DateTime      @db.Date @map("work_date")
+  requestedMinutes Int           @map("requested_minutes")
+  reason           String
+  status           RequestStatus @default(PENDING)
+  employee         Employee      @relation(fields: [employeeId], references: [id])
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  @@index([employeeId, status, workDate])
+  @@map("overtime_requests")
+}
+
+model LeaveRequest {
+  id         String        @id @default(cuid())
+  employeeId String        @map("employee_id")
+  leaveType  LeaveType     @map("leave_type")
+  startsOn   DateTime      @db.Date @map("starts_on")
+  endsOn     DateTime      @db.Date @map("ends_on")
+  days       Int
+  reason     String?
+  status     RequestStatus @default(PENDING)
+  employee   Employee      @relation(fields: [employeeId], references: [id])
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  @@index([employeeId, status, startsOn])
+  @@index([startsOn, endsOn])
+  @@map("leave_requests")
+}
+
+model Approval {
+  id                 String             @id @default(cuid())
+  targetType         ApprovalTargetType @map("target_type")
+  targetId           String             @map("target_id")
+  approverEmployeeId String             @map("approver_employee_id")
+  status             RequestStatus
+  comment            String?
+  approver           Employee           @relation("Approver", fields: [approverEmployeeId], references: [id])
+  createdAt          DateTime           @default(now()) @map("created_at")
+
+  @@unique([targetType, targetId])
+  @@index([approverEmployeeId, createdAt])
+  @@map("approvals")
+}
+
+model Attachment {
+  id         String    @id @default(cuid())
+  employeeId String    @map("employee_id")
+  targetType String    @map("target_type")
+  targetId   String    @map("target_id")
+  storageKey String    @unique @map("storage_key")
+  fileName   String    @map("file_name")
+  contentType String   @map("content_type")
+  sizeBytes  Int       @map("size_bytes")
+  deletedAt  DateTime? @map("deleted_at")
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([targetType, targetId, deletedAt])
+  @@map("attachments")
+}
+
+model AuditLog {
+  id          String      @id @default(cuid())
+  actorId     String?     @map("actor_id")
+  action      AuditAction
+  targetType  String      @map("target_type")
+  targetId    String      @map("target_id")
+  metadata    Json?
+  actor       UserProfile? @relation("AuditActor", fields: [actorId], references: [id])
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
