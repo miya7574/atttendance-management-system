@@ -1,4 +1,8 @@
-import type { AttendanceSummary } from '@attendance/shared-types';
+import type {
+  AttendanceSummary,
+  PendingRequestsPage,
+  PendingRequestType,
+} from '@attendance/shared-types';
 import { apiClient } from './api-client';
 
 export interface MonthlyReport {
@@ -35,9 +39,11 @@ export interface RequestRecord {
 }
 
 export interface PendingRequest {
-  type: 'ATTENDANCE_CORRECTION' | 'OVERTIME' | 'LEAVE';
+  type: PendingRequestType;
   request: RequestRecord;
 }
+
+export type PendingRequestsResponse = PendingRequestsPage<RequestRecord>;
 
 export interface EmployeeRecord {
   id: string;
@@ -108,8 +114,12 @@ export async function listMyRequests(): Promise<
   return data as [RequestRecord[], RequestRecord[], RequestRecord[]];
 }
 
-export async function listPendingRequests(): Promise<PendingRequest[]> {
-  const { data } = await apiClient.get<PendingRequest[]>('/requests/pending');
+export async function listPendingRequests(
+  cursor?: string | null,
+): Promise<PendingRequestsResponse> {
+  const { data } = await apiClient.get<PendingRequestsResponse>('/requests/pending', {
+    params: { limit: 50, ...(cursor ? { cursor } : {}) },
+  });
   return data;
 }
 
