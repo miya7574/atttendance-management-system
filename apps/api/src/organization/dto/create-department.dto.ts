@@ -11,5 +11,5 @@ export class CreateDepartmentDto {
 
   @IsOptional()
   @IsString()
-  parentId?: string;
+  parentId?: string | null;
 }

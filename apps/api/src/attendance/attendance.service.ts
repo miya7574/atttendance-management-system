@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AttendanceStatus, type Attendance, type Break } from '@prisma/client';
+import { AuditAction, AttendanceStatus, type Attendance, type Break } from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AttendanceRepository } from './attendance.repository';
 
@@ -10,9 +11,10 @@ export class AttendanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attendanceRepository: AttendanceRepository,
+    private readonly auditService: AuditService,
   ) {}
 
-  checkIn(employeeId: string, now = new Date()): Promise<AttendanceWithBreaks> {
+  checkIn(employeeId: string, actorId: string, now = new Date()): Promise<AttendanceWithBreaks> {
     const workDate = this.toBusinessDate(now);
     return this.prisma.$transaction(async (transaction) => {
       const existing = await this.attendanceRepository.findDaily(transaction, employeeId, workDate);
@@ -20,11 +22,24 @@ export class AttendanceService {
         throw new ConflictException('You have already checked in for this work date.');
       }
 
-      return this.attendanceRepository.createCheckIn(transaction, employeeId, workDate, now);
+      const attendance = await this.attendanceRepository.createCheckIn(
+        transaction,
+        employeeId,
+        workDate,
+        now,
+      );
+      await this.auditService.record(transaction, {
+        actorId,
+        action: AuditAction.CHECK_IN,
+        targetType: 'ATTENDANCE',
+        targetId: attendance.id,
+        metadata: { toStatus: attendance.status },
+      });
+      return attendance;
     });
   }
 
-  startBreak(employeeId: string, now = new Date()): Promise<AttendanceWithBreaks> {
+  startBreak(employeeId: string, actorId: string, now = new Date()): Promise<AttendanceWithBreaks> {
     return this.prisma.$transaction(async (transaction) => {
       const attendance = await this.findWorkingAttendance(transaction, employeeId, now);
       const openBreak = await this.attendanceRepository.findOpenBreak(transaction, attendance.id);
@@ -33,15 +48,23 @@ export class AttendanceService {
       }
 
       await this.attendanceRepository.startBreak(transaction, attendance.id, now);
-      return this.attendanceRepository.updateStatus(
+      const updated = await this.attendanceRepository.updateStatus(
         transaction,
         attendance.id,
         AttendanceStatus.ON_BREAK,
       );
+      await this.auditService.record(transaction, {
+        actorId,
+        action: AuditAction.START_BREAK,
+        targetType: 'ATTENDANCE',
+        targetId: attendance.id,
+        metadata: { fromStatus: attendance.status, toStatus: updated.status },
+      });
+      return updated;
     });
   }
 
-  endBreak(employeeId: string, now = new Date()): Promise<AttendanceWithBreaks> {
+  endBreak(employeeId: string, actorId: string, now = new Date()): Promise<AttendanceWithBreaks> {
     return this.prisma.$transaction(async (transaction) => {
       const attendance = await this.findDailyOrThrow(transaction, employeeId, now);
       if (attendance.status !== AttendanceStatus.ON_BREAK) {
@@ -54,15 +77,23 @@ export class AttendanceService {
       }
 
       await this.attendanceRepository.endBreak(transaction, openBreak.id, now);
-      return this.attendanceRepository.updateStatus(
+      const updated = await this.attendanceRepository.updateStatus(
         transaction,
         attendance.id,
         AttendanceStatus.WORKING,
       );
+      await this.auditService.record(transaction, {
+        actorId,
+        action: AuditAction.END_BREAK,
+        targetType: 'ATTENDANCE',
+        targetId: attendance.id,
+        metadata: { fromStatus: attendance.status, toStatus: updated.status },
+      });
+      return updated;
     });
   }
 
-  checkOut(employeeId: string, now = new Date()): Promise<AttendanceWithBreaks> {
+  checkOut(employeeId: string, actorId: string, now = new Date()): Promise<AttendanceWithBreaks> {
     return this.prisma.$transaction(async (transaction) => {
       const attendance = await this.findDailyOrThrow(transaction, employeeId, now);
       if (attendance.status === AttendanceStatus.ON_BREAK) {
@@ -77,12 +108,20 @@ export class AttendanceService {
         throw new ConflictException('An open break prevents check-out.');
       }
 
-      return this.attendanceRepository.updateStatus(
+      const updated = await this.attendanceRepository.updateStatus(
         transaction,
         attendance.id,
         AttendanceStatus.FINISHED,
         now,
       );
+      await this.auditService.record(transaction, {
+        actorId,
+        action: AuditAction.CHECK_OUT,
+        targetType: 'ATTENDANCE',
+        targetId: attendance.id,
+        metadata: { fromStatus: attendance.status, toStatus: updated.status },
+      });
+      return updated;
     });
   }
 
