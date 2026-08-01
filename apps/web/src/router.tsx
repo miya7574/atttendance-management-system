@@ -1,15 +1,39 @@
 import { Alert, Box, Button, CircularProgress, Container, Typography } from '@mui/material';
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/app-shell';
 import { useSession } from './lib/session';
-import { ApprovalsPage } from './screens/approvals-page';
-import { AttendancePage } from './screens/attendance-page';
-import { DashboardPage } from './screens/dashboard-page';
-import { LoginPage } from './screens/login-page';
-import { OrganizationPage } from './screens/organization-page';
-import { ReportsPage } from './screens/reports-page';
-import { RequestsPage } from './screens/requests-page';
+
+const ApprovalsPage = lazy(() =>
+  import('./screens/approvals-page').then(({ ApprovalsPage: page }) => ({ default: page })),
+);
+const AttendancePage = lazy(() =>
+  import('./screens/attendance-page').then(({ AttendancePage: page }) => ({ default: page })),
+);
+const DashboardPage = lazy(() =>
+  import('./screens/dashboard-page').then(({ DashboardPage: page }) => ({ default: page })),
+);
+const LoginPage = lazy(() =>
+  import('./screens/login-page').then(({ LoginPage: page }) => ({ default: page })),
+);
+const OrganizationPage = lazy(() =>
+  import('./screens/organization-page').then(({ OrganizationPage: page }) => ({ default: page })),
+);
+const ReportsPage = lazy(() =>
+  import('./screens/reports-page').then(({ ReportsPage: page }) => ({ default: page })),
+);
+const RequestsPage = lazy(() =>
+  import('./screens/requests-page').then(({ RequestsPage: page }) => ({ default: page })),
+);
+
+export function RouteLoading(): ReactNode {
+  return (
+    <Box role="status" aria-live="polite" sx={{ p: 8, textAlign: 'center' }}>
+      <CircularProgress aria-label="画面を読み込み中" />
+      <Typography sx={{ mt: 2 }}>画面を読み込み中…</Typography>
+    </Box>
+  );
+}
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -74,20 +98,22 @@ export function AppRouter(): ReactNode {
   return (
     <AppErrorBoundary>
       <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginRoute />} />
-          <Route element={<ProtectedLayout />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/attendance" element={<AttendancePage />} />
-            <Route path="/requests" element={<RequestsPage />} />
-            <Route path="/approvals" element={<ApprovalsPage />} />
-            <Route path="/organization" element={<OrganizationPage />} />
-            <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/forbidden" element={<ForbiddenPage />} />
-          </Route>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+        <Suspense fallback={<RouteLoading />}>
+          <Routes>
+            <Route path="/login" element={<LoginRoute />} />
+            <Route element={<ProtectedLayout />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/attendance" element={<AttendancePage />} />
+              <Route path="/requests" element={<RequestsPage />} />
+              <Route path="/approvals" element={<ApprovalsPage />} />
+              <Route path="/organization" element={<OrganizationPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/forbidden" element={<ForbiddenPage />} />
+            </Route>
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </AppErrorBoundary>
   );
