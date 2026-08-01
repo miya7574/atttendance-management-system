@@ -1,0 +1,38 @@
+name: Bug report
+description: 再現可能な不具合を報告する
+title: '[Bug] '
+labels: ['bug']
+body:
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 優先度
+      options: [High, Medium, Low]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      description: 入力値や環境を含めて記載してください。秘密情報は含めないでください。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待結果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 実際の結果
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 受け入れ条件
+      placeholder: '- [ ] ...'
+    validations:
+      required: true

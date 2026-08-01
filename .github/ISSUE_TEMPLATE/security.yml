@@ -1,0 +1,31 @@
+name: Security report
+description: セキュリティ上の懸念を非公開で報告する
+title: '[Security] '
+labels: ['security']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        公開 Issue にアクセストークン、Service Role key、パスワード、個人情報を記載しないでください。
+        詳細な脆弱性は [Security Advisory](https://github.com/miya7574/atttendance-management-system/security/advisories/new) から非公開で報告してください。
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 優先度
+      options: [High, Medium, Low]
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: 公開可能な概要
+      description: 攻撃に利用できる詳細や秘密情報は書かないでください。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 修正後の確認条件
+      placeholder: '- [ ] ...'
+    validations:
+      required: true
