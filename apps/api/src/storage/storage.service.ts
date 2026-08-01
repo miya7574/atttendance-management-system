@@ -9,6 +9,12 @@ export interface UploadMetadata {
   sizeBytes: number;
 }
 
+export interface StorageAdapter {
+  upload(storageKey: string, body: Buffer, contentType: string): Promise<void>;
+  remove(storageKey: string): Promise<void>;
+  createSignedDownloadUrl(storageKey: string, expiresInSeconds: number): Promise<string>;
+}
+
 /**
  * Storage boundary for Supabase Storage.
  *
