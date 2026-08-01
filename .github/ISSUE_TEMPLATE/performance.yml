@@ -1,0 +1,32 @@
+name: Performance
+description: パフォーマンス問題や改善を報告する
+title: '[Performance] '
+labels: ['performance']
+body:
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 優先度
+      options: [High, Medium, Low]
+    validations:
+      required: true
+  - type: textarea
+    id: measurement
+    attributes:
+      label: 計測結果
+      description: 測定方法、環境、現在値を記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: target
+    attributes:
+      label: 目標値
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 受け入れ条件
+      placeholder: '- [ ] ...'
+    validations:
+      required: true

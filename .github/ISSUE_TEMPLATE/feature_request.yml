@@ -1,0 +1,31 @@
+name: Feature request
+description: 新しい機能を提案する
+title: '[Feature] '
+labels: ['feature']
+body:
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 優先度
+      options: [High, Medium, Low]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 解決したい課題
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 提案内容
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 受け入れ条件
+      placeholder: '- [ ] ...'
+    validations:
+      required: true

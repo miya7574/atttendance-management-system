@@ -1,0 +1,32 @@
+name: Documentation
+description: ドキュメントの不足や誤りを報告する
+title: '[Documentation] '
+labels: ['documentation']
+body:
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 優先度
+      options: [High, Medium, Low]
+    validations:
+      required: true
+  - type: textarea
+    id: location
+    attributes:
+      label: 対象箇所
+      placeholder: 'ファイル名、URL、見出しなど'
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: 必要な変更
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 受け入れ条件
+      placeholder: '- [ ] ...'
+    validations:
+      required: true
