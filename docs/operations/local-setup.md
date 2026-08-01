@@ -27,6 +27,8 @@ Open the web app at `http://localhost:5173`, the API health endpoint at `http://
 4. If the project deliberately uses legacy HS256 tokens, put `SUPABASE_JWT_SECRET` in API-only configuration. Do not place it in web variables or commit it.
 5. Configure the API URL as an allowed redirect/origin in Supabase Auth.
 
+Storage upload/download also requires `SUPABASE_SERVICE_ROLE_KEY` in API-only configuration. Never add this value to `VITE_` variables or the browser bundle. Set `ATTACHMENT_SIGNED_URL_TTL_SECONDS` to control signed URL lifetime.
+
 ## Database caution
 
 `prisma migrate reset`, dropping databases, or applying migrations to any non-local database can remove data. They are intentionally not part of the normal project scripts.
